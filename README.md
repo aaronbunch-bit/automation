@@ -12,7 +12,7 @@ creates the manager follow-up list.
 The report only shows problems:
 
 1. A simulation is `Not Started` or `In Progress`.
-2. A simulation is `Completed` but the score is below 80%.
+2. A simulation is `Completed` but the score is below 85%.
 
 The report does not list people who are already passing.
 
@@ -53,7 +53,7 @@ marks those rows with `Test Sent = Y`.
 
 The real email step sends one batched email per manager, not one email per row.
 Inside each email, exceptions are grouped to one entry per representative and
-journey. Completed simulations below 80% appear first with a red-to-yellow score
+journey. Completed simulations below 85% appear first with a red-to-yellow score
 gradient, followed by not-started and in-progress simulations.
 After each manager email sends successfully, the script marks the related
 exception rows with `Manager Email Sent = Yes` and a `Manager Email Sent At`
@@ -92,9 +92,10 @@ Completed At
 Journey Completion
 ```
 
-The script uses the mission requirement of 80% as the passing threshold. It does
-not rely on the `Passing Score (%)` column because the sample CSV had `2` in
-that column, which does not match the stated 80% business rule.
+A completed simulation passes at 85% or higher. The workshop automation uses
+this threshold regardless of the value in the CSV's `Passing Score (%)` column.
+If you use the legacy `Code.gs` report with a `PASSING_SCORE_PERCENT` Script
+Property already set, update it to `85` or remove it to use the default.
 
 ## Simple setup
 

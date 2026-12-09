@@ -10,6 +10,8 @@
  * - Set DATA_SOURCE=api plus ReflexAI API Script Properties.
  */
 
+var DEFAULT_PASSING_SCORE_PERCENT = 85;
+
 var CONFIG_KEYS = {
   spreadsheetId: 'SPREADSHEET_ID',
   dataSource: 'DATA_SOURCE',
@@ -235,7 +237,7 @@ function createSetupSheets() {
     ['MANAGER_ROSTER_SHEET_NAME', 'No', 'Defaults to "' + MANAGER_ROSTER_SHEET_NAME + '".'],
     ['DEFAULT_JOURNEY_NAME', 'No', 'Journey name to show when the CSV does not include one.'],
     ['SPREADSHEET_ID', 'Only for standalone scripts', 'Google Sheet ID. Not needed when this script is attached directly to the report Sheet.'],
-    ['PASSING_SCORE_PERCENT', 'No', 'Defaults to 80, regardless of ReflexAI export wording.'],
+    ['PASSING_SCORE_PERCENT', 'No', 'Defaults to ' + DEFAULT_PASSING_SCORE_PERCENT + ', regardless of ReflexAI export wording.'],
     ['SEND_EMAILS', 'No', 'Set true to email managers/team leads. Defaults false until tested.'],
     ['DRY_RUN', 'No', 'Set true to write the sheet and log email output without sending.'],
     ['EMAIL_SUBJECT_PREFIX', 'No', 'Defaults to ReflexAI weekly simulation follow-up.'],
@@ -257,7 +259,7 @@ function getConfig_(options) {
   var rawFieldMap = props.getProperty(CONFIG_KEYS.fieldMapJson);
   var fieldMap = mergeFieldMap_(DEFAULT_FIELD_MAP, rawFieldMap ? JSON.parse(rawFieldMap) : {});
 
-  var passingScore = Number(props.getProperty(CONFIG_KEYS.passingScorePercent) || '80');
+  var passingScore = Number(props.getProperty(CONFIG_KEYS.passingScorePercent) || DEFAULT_PASSING_SCORE_PERCENT);
   var monthlyJourneyIds = splitCsv_(props.getProperty(CONFIG_KEYS.monthlyJourneyIds));
   var monthlyJourneyNamePattern = props.getProperty(CONFIG_KEYS.monthlyJourneyNamePattern);
 
@@ -748,8 +750,8 @@ function sendManagerExceptionEmails_(testMode) {
     var batch = grouped[managerEmail];
     var recipients = testMode ? config.testEmailRecipients.join(',') : managerEmail;
     var subject = (testMode ? '[TEST] ' : '') + 'ReflexAI weekly simulation follow-up';
-    var body = buildManagerBatchEmailBody_(batch.managerName, batch.rows, testMode, managerEmail);
-    var htmlBody = buildManagerBatchEmailHtml_(batch.managerName, batch.rows, testMode, managerEmail);
+    var body = buildManagerBatchEmailBody_(batch.managerName, batch.rows, testMode, managerEmail, config.passingScorePercent);
+    var htmlBody = buildManagerBatchEmailHtml_(batch.managerName, batch.rows, testMode, managerEmail, config.passingScorePercent);
 
     MailApp.sendEmail({
       to: recipients,
@@ -808,8 +810,8 @@ function buildColumnIndex_(headers) {
   return index;
 }
 
-function buildManagerBatchEmailBody_(managerName, rows, testMode, intendedManagerEmail) {
-  var sections = buildEmailSections_(rows);
+function buildManagerBatchEmailBody_(managerName, rows, testMode, intendedManagerEmail, passingScorePercent) {
+  var sections = buildEmailSections_(rows, passingScorePercent);
   var lines = [];
   if (testMode) {
     lines.push('TEST MODE - This batch would have gone to: ' + intendedManagerEmail);
@@ -819,34 +821,34 @@ function buildManagerBatchEmailBody_(managerName, rows, testMode, intendedManage
   lines.push('Hi' + (managerName ? ' ' + managerName : '') + ',');
   lines.push('');
   lines.push('Below are ReflexAI simulation follow-up items for your team.');
-  lines.push('Only not-started, in-progress, or below-80% simulations are included.');
+  lines.push('Only not-started, in-progress, or below-' + passingScorePercent + '% simulations are included.');
   lines.push('');
 
-  appendPlainTextSection_(lines, 'BELOW 80% COMPLETED SIMULATIONS - PRIORITY', sections.lowScoreGroups);
-  appendPlainTextSection_(lines, 'NOT STARTED / IN PROGRESS SIMULATIONS', sections.incompleteGroups);
+  appendPlainTextSection_(lines, 'BELOW ' + passingScorePercent + '% COMPLETED SIMULATIONS - PRIORITY', sections.lowScoreGroups, passingScorePercent);
+  appendPlainTextSection_(lines, 'NOT STARTED / IN PROGRESS SIMULATIONS', sections.incompleteGroups, passingScorePercent);
 
   lines.push('');
   lines.push('Thank you.');
   return lines.join('\n');
 }
 
-function buildManagerBatchEmailHtml_(managerName, rows, testMode, intendedManagerEmail) {
-  var sections = buildEmailSections_(rows);
+function buildManagerBatchEmailHtml_(managerName, rows, testMode, intendedManagerEmail, passingScorePercent) {
+  var sections = buildEmailSections_(rows, passingScorePercent);
 
   return (testMode ? '<p><strong>TEST MODE</strong> - This batch would have gone to: ' + escapeHtml_(intendedManagerEmail) + '</p>' : '') +
     '<p>Hi' + (managerName ? ' ' + escapeHtml_(managerName) : '') + ',</p>' +
-    '<p>Below are ReflexAI simulation follow-up items for your team. Only not-started, in-progress, or below-80% simulations are included.</p>' +
-    buildHtmlSection_('Below 80% Completed Simulations - Priority', sections.lowScoreGroups, true) +
-    buildHtmlSection_('Not Started / In Progress Simulations', sections.incompleteGroups, false) +
+    '<p>Below are ReflexAI simulation follow-up items for your team. Only not-started, in-progress, or below-' + passingScorePercent + '% simulations are included.</p>' +
+    buildHtmlSection_('Below ' + passingScorePercent + '% Completed Simulations - Priority', sections.lowScoreGroups, true, passingScorePercent) +
+    buildHtmlSection_('Not Started / In Progress Simulations', sections.incompleteGroups, false, passingScorePercent) +
     '<p>Thank you.</p>';
 }
 
-function buildEmailSections_(rows) {
+function buildEmailSections_(rows, passingScorePercent) {
   var lowScoreRows = [];
   var incompleteRows = [];
 
   rows.forEach(function(row) {
-    if (isBelowThresholdEmailRow_(row)) {
+    if (isBelowThresholdEmailRow_(row, passingScorePercent)) {
       lowScoreRows.push(row);
     } else {
       incompleteRows.push(row);
@@ -898,7 +900,7 @@ function aggregateEmailRowsByRepJourney_(rows) {
     });
 }
 
-function appendPlainTextSection_(lines, title, groups) {
+function appendPlainTextSection_(lines, title, groups, passingScorePercent) {
   if (!groups.length) return;
 
   lines.push(title);
@@ -912,22 +914,22 @@ function appendPlainTextSection_(lines, title, groups) {
         item.simulationName,
         item.status,
         formatScore_(item.score),
-        index === 0 ? summarizeActions_(group.simulations) : ''
+        index === 0 ? summarizeActions_(group.simulations, passingScorePercent) : ''
       ].join(' | '));
     });
     lines.push('');
   });
 }
 
-function buildHtmlSection_(title, groups, useScoreGradient) {
+function buildHtmlSection_(title, groups, useScoreGradient, passingScorePercent) {
   if (!groups.length) return '';
 
   var tableRows = groups.map(function(group) {
     var rowStyle = useScoreGradient
-      ? ' style="background-color:' + scoreGradientColor_(group.minScorePercent) + ';"'
+      ? ' style="background-color:' + scoreGradientColor_(group.minScorePercent, passingScorePercent) + ';"'
       : '';
     var rowspan = group.simulations.length;
-    var action = summarizeActions_(group.simulations);
+    var action = summarizeActions_(group.simulations, passingScorePercent);
 
     return group.simulations.map(function(item, index) {
       var leadingCells = index === 0
@@ -955,17 +957,17 @@ function buildHtmlSection_(title, groups, useScoreGradient) {
     '</table>';
 }
 
-function summarizeActions_(simulations) {
+function summarizeActions_(simulations, passingScorePercent) {
   var hasLowScore = simulations.some(function(item) {
-    return isBelowThresholdEmailRow_(item);
+    return isBelowThresholdEmailRow_(item, passingScorePercent);
   });
   if (hasLowScore) return RETAKE_SIMULATION_ACTION;
   return COMPLETE_SIMULATION_ACTION;
 }
 
-function isBelowThresholdEmailRow_(row) {
+function isBelowThresholdEmailRow_(row, passingScorePercent) {
   var scorePercent = parseEmailScorePercent_(row.score);
-  return isFinite(scorePercent) && scorePercent < 80;
+  return isFinite(scorePercent) && scorePercent < passingScorePercent;
 }
 
 function parseEmailScorePercent_(score) {
@@ -976,10 +978,11 @@ function parseEmailScorePercent_(score) {
   return parsed <= 1 ? parsed * 100 : parsed;
 }
 
-function scoreGradientColor_(scorePercent) {
+function scoreGradientColor_(scorePercent, passingScorePercent) {
   if (!isFinite(scorePercent)) return '#ffffff';
-  var clamped = Math.max(0, Math.min(79, scorePercent));
-  var ratio = clamped / 79;
+  var maxBelowThreshold = Math.max(1, passingScorePercent - 1);
+  var clamped = Math.max(0, Math.min(maxBelowThreshold, scorePercent));
+  var ratio = clamped / maxBelowThreshold;
   var start = { r: 244, g: 204, b: 204 };
   var end = { r: 255, g: 242, b: 204 };
   var r = Math.round(start.r + (end.r - start.r) * ratio);

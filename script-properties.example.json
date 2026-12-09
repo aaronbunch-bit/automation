@@ -3,7 +3,7 @@
   "CSV_DUMP_SHEET_NAME": "ReflexAI CSV Dump",
   "MANAGER_ROSTER_SHEET_NAME": "Manager Roster",
   "DEFAULT_JOURNEY_NAME": "High School Year Round Workshops - June",
-  "PASSING_SCORE_PERCENT": "80",
+  "PASSING_SCORE_PERCENT": "85",
   "SEND_EMAILS": "false",
   "DRY_RUN": "true",
   "EMAIL_SUBJECT_PREFIX": "ReflexAI weekly simulation follow-up",

@@ -31,7 +31,7 @@ const TS = {
     ANALYTICS: 'TS Analytics',
     MANAGER_LOOKUP: 'Looker Manager Lookup'
   },
-  PASSING_SCORE_PERCENT: 80,
+  PASSING_SCORE_PERCENT: 85,
   REFLEX_TAB_PREFIX: 'ReflexAI CSV - ',
   ASSEMBLED: {
     BASE_URL: 'https://api.assembledhq.com/v0',
